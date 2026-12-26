@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # @deckyard/jose
 
 The JOSE parts core [`jwt`](https://docs.jennifer-lang.dev/modules/jwt.html)

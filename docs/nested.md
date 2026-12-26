@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Nested JWTs
 
 A nested JWT (RFC 7519 5.2) is a signed JWT encrypted as the content of a
