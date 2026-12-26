@@ -1,0 +1,17 @@
+[package]
+name = "@deckyard/jose"
+version = "0.1.0"
+description = "JWE, JWS JSON serialisation and JWKs on top of core jwt and crypto"
+license = "LGPL-3.0-only"
+authors = ["mplx <mplx@jennifer-lang.dev>"]
+# Pure computation: no network, programs or databases.
+capabilities = []
+keywords = ["jose", "jwe", "jws", "jwk", "jwt", "crypto", "encryption", "signatures"]
+
+[package.urls]
+deck = "https://raw.githubusercontent.com/deckyard/deck-jose/main/deck.toml"
+homepage = "https://github.com/deckyard/deck-jose"
+manual = "https://deckyard.github.io/deck-jose/"
+
+[engines]
+jennifer = ">=0.31.0"
