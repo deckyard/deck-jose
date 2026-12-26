@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # @deckyard/jose
 
 [![test](https://github.com/deckyard/deck-jose/actions/workflows/test.yml/badge.svg)](https://github.com/deckyard/deck-jose/actions/workflows/test.yml)
