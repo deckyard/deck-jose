@@ -1,6 +1,6 @@
 [package]
 name = "@deckyard/jose"
-version = "0.1.0"
+version = "0.2.0"
 description = "JWE, JWS JSON serialisation and JWKs on top of core jwt and crypto"
 license = "LGPL-3.0-only"
 authors = ["mplx <mplx@jennifer-lang.dev>"]
