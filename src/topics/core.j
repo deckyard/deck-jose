@@ -37,6 +37,9 @@ export def const MAX_BYTES as int init 16777216;
 /** The most recipients or signatures one JSON serialisation may carry. */
 export def const MAX_ENTRIES as int init 64;
 
+/** The most members one JOSE header may have, protected and unprotected together. */
+export def const MAX_HEADER_MEMBERS as int init 256;
+
 # PBKDF2_CEILING is core crypto's PBKDF2 work cap for a single-block key; a
 # caller's maxP2c above it could never be honoured.
 def const PBKDF2_CEILING as int init 100000000;
@@ -196,12 +199,25 @@ func parseObject(text as string, what as string) as json.Value {
     return $v;
 }
 
+# parseHeader is parseObject for a header, within MAX_HEADER_MEMBERS.
+func parseHeader(text as string, what as string) as json.Value {
+    def h as json.Value init parseObject($text, $what);
+    requireMembers(json.length($h));
+    return $h;
+}
+
+func requireMembers(n as int) {
+    if ($n > MAX_HEADER_MEMBERS) {
+        failLimit("a header has more than " + convert.toString(MAX_HEADER_MEMBERS) + " members");
+    }
+}
+
 # headerOf decodes a base64url protected header; "" is an empty header.
 func headerOf(segment as string, what as string) as json.Value {
     if ($segment == "") {
         return json.map();
     }
-    return parseObject(textOf(unb64($segment, $what), $what), $what);
+    return parseHeader(textOf(unb64($segment, $what), $what), $what);
 }
 
 # member reads an optional string member: "" when absent, an input error when
@@ -248,16 +264,19 @@ func optionalObject(v as json.Value, name as string, what as string) as json.Val
 # RFC 7516 7.2.1 require the parts to be disjoint: a name in two of them is
 # refused, so no part can override another.
 func mergeHeaders(parts as list of json.Value) as json.Value {
-    def out as json.Value init json.map();
+    def out as map of string to json.Value init {};
+    def members as int init 0;
     for (def part in $parts) {
+        $members = $members + json.length($part);
+        requireMembers($members);
         for (def k in json.keys($part)) {
-            if (json.has($out, ptr($k))) {
+            if (maps.has($out, $k)) {
                 failInput("header member \"" + shown($k) + "\" is given twice");
             }
-            $out = json.set($out, ptr($k), json.get($part, ptr($k)));
+            $out[$k] = json.get($part, ptr($k));
         }
     }
-    return $out;
+    return json.map($out);
 }
 
 # checkCrit enforces RFC 7515 4.1.11: "crit" is integrity protected, a
@@ -304,7 +323,8 @@ func setString(h as json.Value, name as string, value as string) as json.Value {
  * @param token {string} a compact JWE (five segments) or JWS (three)
  * @return {string} the protected header JSON as the token carries it
  * @throws {JoseError} reason `"input"` when the token is not compact
- *   serialisation or its header is not a base64url JSON object
+ *   serialisation or its header is not a base64url JSON object; kind
+ *   `"limit"` past `MAX_BYTES` or `MAX_HEADER_MEMBERS`
  * @example
  *   def h as json.Value init json.decode(jose.peekHeader($token));
  */
@@ -317,6 +337,6 @@ export func peekHeader(token as string) as string {
     def text as string init textOf(
         unb64($parts[0], "the protected header"),
         "the protected header");
-    parseObject($text, "the protected header");
+    parseHeader($text, "the protected header");
     return $text;
 }

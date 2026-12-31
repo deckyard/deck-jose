@@ -399,7 +399,8 @@ def struct JweText {
  *   message, whatever the cause); `"input"` for a malformed token, another
  *   alg or enc, a bad key, a `p2c` below `MIN_P2C`; `"unsupported"` for
  *   `zip`, an unknown `crit` or a refused algorithm; kind `"limit"` for a
- *   token past `maxBytes` or a `p2c` past `maxP2c`
+ *   token past `maxBytes`, a header past `MAX_HEADER_MEMBERS` or a `p2c` past
+ *   `maxP2c`
  * @example
  *   def d as jose.Decrypted init jose.decrypt("A256KW", "A256GCM", $token, $kek);
  */

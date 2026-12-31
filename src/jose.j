@@ -43,6 +43,7 @@ use encoding;
 use hash;
 use json;
 use lists;
+use maps;
 use math;
 use regex;
 use strings;

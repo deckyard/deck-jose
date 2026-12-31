@@ -118,6 +118,66 @@ func testShownKeepsOnlyShortNames() {
     testing.assertEqual(shown(""), "(other)");
 }
 
+# A header with alg and enc, plus members of its own up to n in all.
+func wideHeader(n as int, prefix as string) as string {
+    def items as list of string init ['"alg":"A128KW"', '"enc":"A128GCM"'];
+    for (def i in 2..$n) {
+        $items[] = '"' + $prefix + convert.toString($i) + '":0';
+    }
+    return "\{" + strings.join($items, ",") + "\}";
+}
+
+func peekWide(n as int) as string {
+    return peekHeader(b64(utf8(wideHeader($n, "k"))) + ".AAAA.AAAA.AAAA.AAAA");
+}
+
+func decryptWide(n as int) {
+    decrypt(
+        "A128KW",
+        "A128GCM",
+        b64(utf8(wideHeader($n, "k"))) + ".AAAA.AAAA.AAAA.AAAA",
+        jwkGenerate("A128KW"));
+}
+
+func decryptJsonWide(members as int, own as int) {
+    def rest as json.Value init json.map();
+    for (def i in 0..$own) {
+        $rest = json.set($rest, "/u" + convert.toString($i), 0);
+    }
+    def doc as json.Value init json.map({
+        "protected": b64(utf8(wideHeader($members, "k"))),
+        "iv": "AAAA",
+        "ciphertext": "AAAA",
+        "tag": "AAAA",
+        "encrypted_key": "AAAA"
+    });
+    decryptJson(
+        "A128KW",
+        "A128GCM",
+        json.encode(json.set($doc, "/header", $rest)),
+        jwkGenerate("A128KW"));
+}
+
+func verifyWide(n as int) {
+    verify(
+        "HS256",
+        b64(utf8(strings.replace(wideHeader($n, "k"), "A128KW", "HS256"))) + ".AAAA.AAAA",
+        jwkGenerate("HS256"));
+}
+
+func testHeaderMembersAreCapped() {
+    def most as int init MAX_HEADER_MEMBERS;
+    testing.assertEqual(json.length(json.decode(peekWide($most))), $most);
+    testing.assertThrowsArgs("peekWide", [$most + 1], "limit");
+    testing.assertThrowsArgs("decryptWide", [$most], "jose");
+    testing.assertThrowsArgs("decryptWide", [$most + 1], "limit");
+    testing.assertThrowsArgs("verifyWide", [$most], "jose");
+    testing.assertThrowsArgs("verifyWide", [$most + 1], "limit");
+    # the parts of one header count together
+    testing.assertThrowsArgs("decryptJsonWide", [$most - 5, 5], "jose");
+    testing.assertThrowsArgs("decryptJsonWide", [$most - 5, 6], "limit");
+}
+
 func testMergeHeadersRefusesADuplicate() {
     def a as json.Value init json.decode('{"alg":"A128KW"}');
     def b as json.Value init json.decode('{"kid":"1"}');

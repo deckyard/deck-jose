@@ -20,6 +20,7 @@ the algorithm it accepts. Errors are `JoseError` (kind `"jose"`, branch on
 | `DEFAULT_P2C` | `600000` | `p2c` of a PBES2 encryption unless `EncryptOptions.p2c` says otherwise |
 | `MAX_BYTES` | `16777216` | largest token or JWK read by default (16 MiB) |
 | `MAX_ENTRIES` | `64` | most recipients or signatures in one JSON serialisation |
+| `MAX_HEADER_MEMBERS` | `256` | most members in one JOSE header, protected and unprotected together |
 | `KEY_ALGS` | `["RSA-OAEP", ...]` | the JWE `alg` values supported |
 | `CONTENT_ALGS` | `["A128GCM", ...]` | the JWE `enc` values supported |
 | `SIG_ALGS` | `["HS256", ...]` | the JWS `alg` values supported |

@@ -17,7 +17,8 @@ Every error the deck throws itself is a `JoseError`:
 A reached cap is the generic kind `"limit"` (a plain `Error`): a token past
 `MAX_BYTES` (or `maxBytes`), a `p2c` past `MAX_P2C` (or `maxP2c`), the `p2c`
 of the recipients a JSON JWE has tried adding up past that cap, more than
-`MAX_ENTRIES` recipients or signatures, and the caps of core `json` and
+`MAX_ENTRIES` recipients or signatures, a header of more than
+`MAX_HEADER_MEMBERS` members, and the caps of core `json` and
 `asn1` while reading a token or key.
 
 ```jennifer

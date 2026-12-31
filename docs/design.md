@@ -116,6 +116,7 @@ options have messages of their own: they reveal nothing the token does not.
 | PBES2 `p2c` floor | `MIN_P2C` (1000), RFC 7518 4.8.1.2 | | reason `"input"`, on both sides |
 | PBES2 `p2s` | at least 8 bytes, RFC 7518 4.8.1.1 | | reason `"input"` |
 | recipients, signatures | `MAX_ENTRIES` (64) | | kind `"limit"` |
+| members of one JOSE header, its parts together | `MAX_HEADER_MEMBERS` (256) | | kind `"limit"`, before any key is used |
 
 `p2c` is the token's to choose, and each decryption pays for it: the cap
 keeps a token from pinning a core. The cap is a budget per token, not per

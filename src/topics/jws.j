@@ -384,7 +384,8 @@ func checkJwsHeader(alg as string, protected as json.Value, h as json.Value, kid
  *   verify (one message); `"input"` for a malformed token, another alg, a
  *   bad key, a payload in the JWS with `opts.detached`, or an empty one
  *   with `opts.payload` but no `opts.detached`; `"unsupported"` for `none`, an unknown
- *   `crit` or algorithm; kind `"limit"` past `maxBytes`
+ *   `crit` or algorithm; kind `"limit"` past `maxBytes` or
+ *   `MAX_HEADER_MEMBERS`
  * @example
  *   def v as jose.Verified init jose.verify("EdDSA", $jws, $publicJwk);
  */
