@@ -540,3 +540,54 @@ func testDetachedJwsWithoutTheOptionIsTheVerificationFailure() {
         VerifyOptions{detached: true, payload: txt("detached")});
     testing.assertEqual(strOf($v.payload), "detached");
 }
+
+# --- RFC 9964 (ML-DSA) --------------------------------------------------------
+
+func testRfc9964Vectors() {
+    def jwks as list of string init [RFC9964_DSA44_JWK, RFC9964_DSA65_JWK, RFC9964_DSA87_JWK];
+    def tokens as list of string init [RFC9964_DSA44_JWS, RFC9964_DSA65_JWS, RFC9964_DSA87_JWS];
+    for (def i in 0..3) {
+        def alg as string init AKP_ALGS[$i];
+        def v as Verified init verify($alg, $tokens[$i], jwkPublicOf($jwks[$i]));
+        testing.assertContains(textOf($v.payload, "the payload"), "dangerous business");
+        testing.assertEqual(at(json.decode($v.header), "/alg"), $alg);
+        # the seed is zero, and gives the published public key
+        def own as json.Value init json.decode(jwkAkp($alg, binary.make(32)));
+        testing.assertEqual(at($own, "/pub"), at(json.decode($jwks[$i]), "/pub"));
+        testing.assertEqual(at($own, "/priv"), at(json.decode($jwks[$i]), "/priv"));
+        # the payload's last character changed
+        def parts as list of string init strings.split($tokens[$i], ".");
+        $parts[1] = b64(txt("another payload"));
+        try {
+            verify($alg, strings.join($parts, "."), $jwks[$i]);
+            missed("another payload");
+        } catch (e) {
+            wantVerifyFailed($e);
+        }
+    }
+}
+
+func testMldsaSignsAndVerifies() {
+    for (def alg in AKP_ALGS) {
+        def key as string init jwkSet(jwkGenerate($alg), "use", "sig");
+        def jws as string init sign($alg, txt("hi"), $key);
+        testing.assertEqual(verify($alg, $jws, jwkPublicOf($key)).payload, txt("hi"));
+        try {
+            verify($alg, $jws, jwkGenerate($alg));
+            missed("another key");
+        } catch (e) {
+            wantVerifyFailed($e);
+        }
+    }
+    def key as string init jwkGenerate("ML-DSA-65");
+    def flat as string init signFlat("ML-DSA-65", txt("hi"), $key);
+    testing.assertEqual(verifyJson("ML-DSA-65", $flat, $key, noVerify()).payload, txt("hi"));
+    for (def other in [jwkGenerate("ML-DSA-44"), jwkGenerate("EdDSA"), jwkPublicOf($key)]) {
+        try {
+            sign("ML-DSA-65", txt("hi"), $other);
+            missed("a key that does not fit");
+        } catch (e) {
+            wantJose($e, "input");
+        }
+    }
+}

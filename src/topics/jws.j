@@ -7,7 +7,7 @@
 # payloads and unencoded payloads (RFC 7797). Spliced into jose.j via include -
 # not a standalone module.
 
-/** The JWS algorithms the deck supports: core jwt's thirteen. */
+/** The JWS algorithms the deck supports. */
 export def const SIG_ALGS as list of string init [
     "HS256",
     "HS384",
@@ -21,7 +21,10 @@ export def const SIG_ALGS as list of string init [
     "ES256",
     "ES384",
     "ES512",
-    "EdDSA"
+    "EdDSA",
+    "ML-DSA-44",
+    "ML-DSA-65",
+    "ML-DSA-87"
 ];
 
 /**
@@ -137,6 +140,9 @@ func cryptoSigName(alg as string) as string {
     if (strings.startsWith($alg, "ES")) {
         return "ecdsa-" + shaOf($alg);
     }
+    if (lists.contains(AKP_ALGS, $alg)) {
+        return AKP_CORE[lists.indexOf(AKP_ALGS, $alg)];
+    }
     return "ed25519";
 }
 
@@ -151,6 +157,8 @@ func signBytes(alg as string, input as bytes, j as json.Value) as bytes {
         $key = ecPrivatePem($j, esCurve($alg), $alg);
     } elseif ($alg == "EdDSA") {
         $key = okpPrivate($j, "Ed25519", $alg);
+    } elseif (lists.contains(AKP_ALGS, $alg)) {
+        $key = akpPrivate($j, $alg, $alg);
     } else {
         $key = rsaPrivatePem($j, $alg);
     }
@@ -169,6 +177,8 @@ func checkBytes(alg as string, input as bytes, sig as bytes, j as json.Value) as
         $key = ecPublicPem($j, esCurve($alg), $alg);
     } elseif ($alg == "EdDSA") {
         $key = okpPublic($j, "Ed25519", $alg);
+    } elseif (lists.contains(AKP_ALGS, $alg)) {
+        $key = akpPublic($j, $alg, $alg);
     } else {
         $key = rsaPublicPem($j, $alg);
     }

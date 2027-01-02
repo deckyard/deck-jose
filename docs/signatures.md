@@ -13,6 +13,12 @@ detached payloads and unencoded payloads (RFC 7797).
 | `PS256`, `PS384`, `PS512` | RSA private / public, 2048 bits or more | `crypto.sign` `"rsa-pss-sha*"` |
 | `ES256`, `ES384`, `ES512` | EC on `P-256` / `P-384` / `P-521`, the curve bound to the alg | `crypto.sign` `"ecdsa-sha*"` (`R \|\| S`) |
 | `EdDSA` | OKP Ed25519 | `crypto.sign` `"ed25519"` |
+| `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87` | AKP (RFC 9964), the parameter set bound to the alg | `crypto.sign` `"mldsa*"` (pure, empty context) |
+
+For new designs prefer `ML-DSA-65`, which is quantum-resistant; its
+signatures are 3309 bytes, so a compact JWS is about 4.5 KB. Core `jwt` signs
+and verifies `ML-DSA-*` from Jennifer 0.32.0 on. Where the other side lacks
+it, use `ES384`: NIST disallows Ed25519 and P-256 after 2027.
 
 `none` is refused, and so is a header naming another algorithm than the one
 the caller verifies with. `Ed448` keys are refused (core has no Ed448). A JWK
@@ -22,10 +28,10 @@ refused.
 ## Compact serialisation
 
 ```jennifer
-def key as string init jose.jwkGenerate("EdDSA");
-def jws as string init jose.sign("EdDSA", $payload, $key);
+def key as string init jose.jwkGenerate("ML-DSA-65");
+def jws as string init jose.sign("ML-DSA-65", $payload, $key);
 
-def v as jose.Verified init jose.verify("EdDSA", $jws, jose.jwkPublicOf($key));
+def v as jose.Verified init jose.verify("ML-DSA-65", $jws, jose.jwkPublicOf($key));
 ```
 
 `Verified.payload` is the payload's bytes, `Verified.header` the header as

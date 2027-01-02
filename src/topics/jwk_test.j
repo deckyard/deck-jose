@@ -91,10 +91,14 @@ func testJwkFromPemRefusesOtherInput() {
     } catch (e) {
         wantJose($e, "input");
     }
-    def ml as crypto.Keypair init crypto.keypair("mldsa44");
+    def ed448 as asn1.Value init asn1.sequence([
+        asn1.integer(0),
+        asn1.sequence([asn1.oid("1.3.101.113")]),
+        asn1.octetString(binary.make(59))
+    ]);
     try {
-        jwkFromPem(crypto.privateKeyPem("mldsa44", $ml.private));
-        missed("ML-DSA");
+        jwkFromPem(pemOf("PRIVATE KEY", asn1.encode($ed448)));
+        missed("Ed448");
     } catch (e) {
         wantJose($e, "unsupported");
     }
@@ -414,5 +418,90 @@ func testRsaExponentIsChecked() {
     # e = 3 and 65537 (also with a leading zero) are keys core takes.
     for (def e in [hexb("03"), hexb("010001"), hexb("00010001")]) {
         testing.assertTrue(len(keyBytes(rsaWithE($e))) > 0);
+    }
+}
+
+# --- AKP keys (RFC 9964) --------------------------------------------------------
+
+func testAkpKeysThroughPemAndBack() {
+    for (def i in 0..3) {
+        def kp as crypto.Keypair init crypto.keypair(AKP_CORE[$i]);
+        def jwk as string init jwkAkp(AKP_ALGS[$i], $kp.private);
+        testing.assertEqual(jwkFromPem(crypto.privateKeyPem(AKP_CORE[$i], $kp.private)), $jwk);
+        testing.assertEqual(keyBytes($jwk), $kp.private);
+        def public as string init jwkAkpPublic(AKP_ALGS[$i], $kp.public);
+        testing.assertEqual(jwkFromPem(crypto.publicKeyPem(AKP_CORE[$i], $kp.public)), $public);
+        testing.assertEqual(jwkPublicOf($jwk), $public);
+        testing.assertEqual(keyBytes($public), $kp.public);
+    }
+}
+
+# changed is a JWK with one member replaced, key members too; "" removes it.
+func changed(jwk as string, name as string, value as string) as string {
+    def j as json.Value init json.decode($jwk);
+    if ($value == "") {
+        return json.encode(json.remove($j, "/" + $name));
+    }
+    return json.encode(json.set($j, "/" + $name, $value));
+}
+
+func testAkpKeysAreChecked() {
+    def key as string init jwkGenerate("ML-DSA-65");
+    def other as string init b64(crypto.randBytes(32));
+    for (def bad in [
+        changed($key, "priv", $other),
+        changed($key, "priv", "AAAA"),
+        changed($key, "pub", "AAAA"),
+        changed($key, "pub", ""),
+        changed($key, "alg", ""),
+        changed($key, "alg", "ML-DSA-44")
+    ]) {
+        try {
+            keyBytes($bad);
+            missed("a broken AKP key");
+        } catch (e) {
+            wantJose($e, "input");
+        }
+    }
+    for (def name in ["alg", "pub", "priv"]) {
+        try {
+            jwkSet($key, $name, "x");
+            missed("jwkSet " + $name);
+        } catch (e) {
+            wantJose($e, "input");
+        }
+    }
+    for (def call in [
+        func() {
+            keyBytes(changed($key, "alg", "SLH-DSA-SHA2-128s"));
+        },
+        func() {
+            jwkAkp("mldsa65", binary.make(32));
+        },
+        func() {
+            jwkAkpPublic("ES256", binary.make(32));
+        }
+    ]) {
+        try {
+            $call();
+            missed("an unknown AKP alg");
+        } catch (e) {
+            wantJose($e, "unsupported");
+        }
+    }
+    for (def call in [
+        func() {
+            jwkAkp("ML-DSA-65", binary.make(31));
+        },
+        func() {
+            jwkAkpPublic("ML-DSA-65", binary.make(1312));
+        }
+    ]) {
+        try {
+            $call();
+            missed("an AKP key of the wrong length");
+        } catch (e) {
+            wantJose($e, "input");
+        }
     }
 }

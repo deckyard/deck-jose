@@ -36,7 +36,7 @@ def d as jose.Decrypted init jose.decrypt("ECDH-ES+A256KW", "A256GCM", $token, $
 |---|---|---|
 | JWE `alg` | `RSA-OAEP`, `RSA-OAEP-256`, `dir`, `A128KW` `A192KW` `A256KW`, `A128GCMKW` `A192GCMKW` `A256GCMKW`, `PBES2-HS256+A128KW` `PBES2-HS384+A192KW` `PBES2-HS512+A256KW`, `ECDH-ES` and `ECDH-ES+A*KW` on X25519 | `RSA1_5`; ECDH-ES on NIST curves (core gap, jennifer M33.11); X448 |
 | JWE `enc` | `A128GCM` `A192GCM` `A256GCM`, `A128CBC-HS256` `A192CBC-HS384` `A256CBC-HS512` | `zip`, any `crit` |
-| JWS `alg` | `HS*`, `RS*`, `PS*`, `ES256` `ES384` `ES512`, `EdDSA` (Ed25519) | `none`, Ed448, `crit` other than `b64` |
+| JWS `alg` | `HS*`, `RS*`, `PS*`, `ES256` `ES384` `ES512`, `EdDSA` (Ed25519), `ML-DSA-44` `ML-DSA-65` `ML-DSA-87` | `none`, Ed448, `crit` other than `b64` |
 
 Every decryption and verification names the algorithm it accepts; the
 header never chooses. Every failure to decrypt is one error with one

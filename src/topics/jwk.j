@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
 # pragma-jennifer-version: >=0.31.0
 
-# jose - JSON Web Keys (RFC 7517, RFC 7518 6, RFC 8037): building them from
+# jose - JSON Web Keys (RFC 7517, RFC 7518 6, RFC 8037, RFC 9964): building them from
 # keys and PEM, and turning them into the key bytes core crypto takes.
 # Spliced into jose.j via include - not a standalone module.
 
@@ -10,6 +10,17 @@ def const RSA_OID as string init "1.2.840.113549.1.1.1";
 def const EC_OID as string init "1.2.840.10045.2.1";
 def const ED25519_OID as string init "1.3.101.112";
 def const X25519_OID as string init "1.3.101.110";
+
+# ML-DSA keys (RFC 9964, kty "AKP"): the JOSE alg names the parameter set.
+# Core's name, the public key's size and the PEM algorithm (RFC 9881).
+def const AKP_ALGS as list of string init ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"];
+def const AKP_CORE as list of string init ["mldsa44", "mldsa65", "mldsa87"];
+def const AKP_PUB_BYTES as list of int init [1312, 1952, 2592];
+def const AKP_OIDS as list of string init [
+    "2.16.840.1.101.3.4.3.17",
+    "2.16.840.1.101.3.4.3.18",
+    "2.16.840.1.101.3.4.3.19"
+];
 
 # RFC 7518 3.3 and 4.2: an RSA key for JOSE is at least 2048 bits.
 def const MIN_RSA_BITS as int init 2048;
@@ -29,11 +40,13 @@ def const KEY_MEMBERS as list of string init [
     "dq",
     "qi",
     "oth",
-    "k"
+    "k",
+    "pub",
+    "priv"
 ];
 
-# The private members of RSA, EC and OKP keys.
-def const PRIVATE_MEMBERS as list of string init ["d", "p", "q", "dp", "dq", "qi", "oth"];
+# The private members of RSA, EC, OKP and AKP keys.
+def const PRIVATE_MEMBERS as list of string init ["d", "p", "q", "dp", "dq", "qi", "oth", "priv"];
 
 def const RSA_CRT_MEMBERS as list of string init ["d", "p", "q", "dp", "dq", "qi"];
 
@@ -50,7 +63,7 @@ func parseJwk(jwk as string) as json.Value {
     requireSize($jwk, 0, "the JWK");
     def j as json.Value init parseObject($jwk, "the JWK");
     def kty as string init requiredMember($j, "kty", "the JWK");
-    if (not lists.contains(["RSA", "EC", "OKP", "oct"], $kty)) {
+    if (not lists.contains(["RSA", "EC", "OKP", "AKP", "oct"], $kty)) {
         failUnsupported("JWK kty \"" + shown($kty) + "\" is not supported");
     }
     if (json.has($j, "/oth")) {
@@ -84,6 +97,9 @@ func requireUse(j as json.Value, keyUse as string, alg as string) {
 }
 
 func isPrivateJwk(j as json.Value) as bool {
+    if (ktyOf($j) == "AKP") {
+        return json.has($j, "/priv");
+    }
     return json.has($j, "/d");
 }
 
@@ -410,6 +426,60 @@ func okpPrivate(j as json.Value, want as string, alg as string) as bytes {
     return $raw;
 }
 
+# akpIndex is the place of an AKP JWK's alg in AKP_ALGS. RFC 9964 3 requires
+# the alg, and it must be want when that is not "".
+func akpIndex(j as json.Value, want as string, alg as string) as int {
+    requireKty($j, "AKP", $alg);
+    def a as string init requiredMember($j, "alg", "the AKP JWK");
+    def i as int init lists.indexOf(AKP_ALGS, $a);
+    if ($i < 0) {
+        failUnsupported("AKP algorithm \"" + shown($a) + "\" is not supported");
+    }
+    if ($want != "" and $a != $want) {
+        failInput("the JWK is for " + $a + ", not " + $want);
+    }
+    return $i;
+}
+
+# akpPublic is the raw public key of an AKP JWK.
+func akpPublic(j as json.Value, want as string, alg as string) as bytes {
+    def i as int init akpIndex($j, $want, $alg);
+    def pub as bytes init bytesMember($j, "pub", "the JWK");
+    if (len($pub) != AKP_PUB_BYTES[$i]) {
+        failInput("an " + AKP_ALGS[$i] + " JWK's pub must be " +
+            convert.toString(AKP_PUB_BYTES[$i]) + " bytes");
+    }
+    return $pub;
+}
+
+# akpPrivate is the 32-byte seed core crypto takes, checked against pub
+# (RFC 9964 7.4).
+func akpPrivate(j as json.Value, want as string, alg as string) as bytes {
+    def pub as bytes init akpPublic($j, $want, $alg);
+    if (not isPrivateJwk($j)) {
+        failInput($alg + " needs a private JWK (with \"priv\") here");
+    }
+    def seed as bytes init bytesMember($j, "priv", "the JWK");
+    if (len($seed) != 32) {
+        failInput("an AKP JWK's priv must be 32 bytes");
+    }
+    if (akpPublicOf(akpIndex($j, $want, $alg), $seed) != $pub) {
+        failInput("the AKP JWK's priv does not match its pub");
+    }
+    return $seed;
+}
+
+# akpPublicOf is the public key of a seed.
+func akpPublicOf(i as int, seed as bytes) as bytes {
+    def pub as bytes;
+    try {
+        $pub = crypto.publicKey(AKP_CORE[$i], $seed);
+    } catch (e) {
+        keyFailure($e, "the " + AKP_ALGS[$i] + " seed is not a valid key");
+    }
+    return $pub;
+}
+
 # --- key bytes to JWKs --------------------------------------------------------
 
 func rsaJwk(n as bytes, e as bytes) as json.Value {
@@ -445,7 +515,7 @@ func corePublicJwk(pem as bytes) as json.Value {
     return $v;
 }
 
-# coreRawKey is core's raw Ed25519 / X25519 key of a PEM (private or public),
+# coreRawKey is core's raw Ed25519, X25519 or ML-DSA key of a PEM (private or public),
 # its failures mapped by keyFailure.
 func coreRawKey(algo as string, pem as bytes, private as bool) as bytes {
     def raw as bytes;
@@ -494,6 +564,18 @@ func okpJwk(crv as string, x as bytes, d as bytes) as json.Value {
     return $j;
 }
 
+# akpJwk is the AKP JWK of raw keys; an empty seed leaves priv out.
+func akpJwk(i as int, pub as bytes, seed as bytes) as json.Value {
+    def j as json.Value init json.map();
+    $j = setString($j, "kty", "AKP");
+    $j = setString($j, "alg", AKP_ALGS[$i]);
+    $j = setString($j, "pub", b64($pub));
+    if (len($seed) > 0) {
+        $j = setString($j, "priv", b64($seed));
+    }
+    return $j;
+}
+
 func jwkFromPrivateInfo(der as asn1.Value, pem as bytes) as json.Value {
     def oid as string init asn1.asOid($der, "/1/0");
     if ($oid == RSA_OID) {
@@ -513,6 +595,11 @@ func jwkFromPrivateInfo(der as asn1.Value, pem as bytes) as json.Value {
         def d as bytes init coreRawKey("x25519", $pem, true);
         return okpJwk("X25519", crypto.publicKey("x25519", $d), $d);
     }
+    def i as int init lists.indexOf(AKP_OIDS, $oid);
+    if ($i >= 0) {
+        def seed as bytes init coreRawKey(AKP_CORE[$i], $pem, true);
+        return akpJwk($i, akpPublicOf($i, $seed), $seed);
+    }
     failUnsupported("the PEM key's algorithm is not supported");
 }
 
@@ -523,6 +610,10 @@ func jwkFromPublicInfo(der as asn1.Value, pem as bytes) as json.Value {
     }
     if ($oid == X25519_OID) {
         return okpJwk("X25519", coreRawKey("x25519", $pem, false), noBytes());
+    }
+    def i as int init lists.indexOf(AKP_OIDS, $oid);
+    if ($i >= 0) {
+        return akpJwk($i, coreRawKey(AKP_CORE[$i], $pem, false), noBytes());
     }
     def bits as bytes init asn1.asBytes($der, "/1");
     if (len($bits) < 2 or $bits[0] != 0) {
@@ -553,10 +644,11 @@ func jwkFromPublicInfo(der as asn1.Value, pem as bytes) as json.Value {
 }
 
 /**
- * The JWK of a PEM key: an RSA, EC (P-256, P-384, P-521), Ed25519 or X25519
- * key, private (PKCS#1 `RSA PRIVATE KEY`, SEC1 `EC PRIVATE KEY`, PKCS#8
+ * The JWK of a PEM key: an RSA, EC (P-256, P-384, P-521), Ed25519, X25519 or
+ * ML-DSA key, private (PKCS#1 `RSA PRIVATE KEY`, SEC1 `EC PRIVATE KEY`, PKCS#8
  * `PRIVATE KEY`) or public (PKIX `PUBLIC KEY`, PKCS#1 `RSA PUBLIC KEY`). A
- * private key gives a private JWK (`d`, and for RSA the CRT members); core's
+ * private key gives a private JWK (`d`, for RSA the CRT members too, for ML-DSA
+ * `priv`); core's
  * `crypto.jwkPublic` gives only the public half.
  *
  * @param pem {bytes} the PEM text, as `crypto.keypair` returns RSA and EC keys
@@ -658,10 +750,54 @@ export func jwkOkpPublic(crv as string, publicKey as bytes) as string {
 }
 
 /**
- * The public half of a JWK: every member but the private ones (`d`, `p`,
- * `q`, `dp`, `dq`, `qi`). A public JWK comes back unchanged.
+ * The private AKP JWK (RFC 9964) of a raw ML-DSA private key, the seed
+ * `crypto.keypair("mldsa65")` returns. Its `alg` is part of the key.
  *
- * @param jwk {string} an RSA, EC or OKP JWK
+ * @param alg {string} `"ML-DSA-44"`, `"ML-DSA-65"` or `"ML-DSA-87"`
+ * @param seed {bytes} the 32-byte private key
+ * @return {string} `{"kty":"AKP","alg":...,"pub":...,"priv":...}`
+ * @throws {JoseError} reason `"input"` for a key of the wrong length,
+ *   `"unsupported"` for another algorithm
+ */
+export func jwkAkp(alg as string, seed as bytes) as string {
+    def i as int init akpNamed($alg);
+    if (len($seed) != 32) {
+        failInput("an " + $alg + " private key is 32 bytes (the seed)");
+    }
+    return json.encode(akpJwk($i, akpPublicOf($i, $seed), $seed));
+}
+
+/**
+ * The public AKP JWK (RFC 9964) of a raw ML-DSA public key.
+ *
+ * @param alg {string} `"ML-DSA-44"`, `"ML-DSA-65"` or `"ML-DSA-87"`
+ * @param publicKey {bytes} the 1312, 1952 or 2592-byte public key
+ * @return {string} `{"kty":"AKP","alg":...,"pub":...}`
+ * @throws {JoseError} reason `"input"` for a key of the wrong length,
+ *   `"unsupported"` for another algorithm
+ */
+export func jwkAkpPublic(alg as string, publicKey as bytes) as string {
+    def i as int init akpNamed($alg);
+    if (len($publicKey) != AKP_PUB_BYTES[$i]) {
+        failInput("an " + $alg + " public key is " + convert.toString(AKP_PUB_BYTES[$i]) +
+            " bytes");
+    }
+    return json.encode(akpJwk($i, $publicKey, noBytes()));
+}
+
+func akpNamed(alg as string) as int {
+    def i as int init lists.indexOf(AKP_ALGS, $alg);
+    if ($i < 0) {
+        failUnsupported("AKP algorithm \"" + shown($alg) + "\" is not supported");
+    }
+    return $i;
+}
+
+/**
+ * The public half of a JWK: every member but the private ones (`d`, `p`,
+ * `q`, `dp`, `dq`, `qi`, `priv`). A public JWK comes back unchanged.
+ *
+ * @param jwk {string} an RSA, EC, OKP or AKP JWK
  * @return {string} the public JWK
  * @throws {JoseError} reason `"input"` for an `oct` key, which has no public half
  */
@@ -681,7 +817,7 @@ export func jwkPublicOf(jwk as string) as string {
 
 /**
  * A JWK with one string member set or replaced: `kid`, `use`, `alg` or any
- * other member that is not key material.
+ * other member that is not key material. The `alg` of an AKP key is.
  *
  * @param jwk {string} the JWK
  * @param name {string} the member, never `kty` or a key member (`n`, `e`, `d`, `x`, `y`, `k`, ...)
@@ -693,7 +829,8 @@ export func jwkPublicOf(jwk as string) as string {
  */
 export func jwkSet(jwk as string, name as string, value as string) as string {
     def j as json.Value init parseJwk($jwk);
-    if ($name == "" or lists.contains(KEY_MEMBERS, $name)) {
+    if ($name == "" or lists.contains(KEY_MEMBERS, $name) or
+        ($name == "alg" and ktyOf($j) == "AKP")) {
         failInput("jwkSet does not change key members");
     }
     return json.encode(setString($j, $name, $value));
@@ -703,7 +840,8 @@ export func jwkSet(jwk as string, name as string, value as string) as string {
  * The key bytes core `crypto` and `jwt` take for a JWK: an `oct` key's
  * bytes, a PEM for RSA (PKCS#1 private, PKIX public) and EC (SEC1 private,
  * PKIX public) keys, the raw key for OKP keys (Ed25519 private 64 bytes,
- * X25519 private 32, public 32). So `jwt.verify("RS256", $token,
+ * X25519 private 32, public 32) and AKP keys (the 32-byte seed, or the public
+ * key). So `jwt.verify("RS256", $token,
  * jose.keyBytes($jwk))` verifies with a JWK.
  *
  * @param jwk {string} the JWK
@@ -729,6 +867,12 @@ export func keyBytes(jwk as string) as bytes {
         }
         return ecPublicPem($j, "", "keyBytes");
     }
+    if ($kty == "AKP") {
+        if (isPrivateJwk($j)) {
+            return akpPrivate($j, "", "keyBytes");
+        }
+        return akpPublic($j, "", "keyBytes");
+    }
     def crv as string init requiredMember($j, "crv", "the JWK");
     if ($crv != "Ed25519") {
         $crv = "X25519";
@@ -742,10 +886,10 @@ export func keyBytes(jwk as string) as bytes {
 /**
  * A fresh private JWK for an algorithm: an `oct` key of the right length
  * for `HS*`, `A*KW`, `A*GCMKW` and, by content algorithm name, `dir`
- * (`"A256GCM"`, `"A128CBC-HS256"`, ...); RSA 2048 for `RSA-OAEP*`, `RS*`,
+ * (`"A256GCM"`, `"A128CBC-HS256"`, ...); RSA 3072 for `RSA-OAEP*`, `RS*`,
  * `PS*`; the curve's EC key for `ES*`; Ed25519 for `EdDSA`; X25519 for
- * `ECDH-ES*`. The JWK carries no `alg`, `use` or `kid`; add them with
- * `jwkSet`.
+ * `ECDH-ES*`; the parameter set's key for `ML-DSA-*`. The JWK carries no
+ * `use` or `kid`, and an `alg` only for `ML-DSA-*`; add them with `jwkSet`.
  *
  * @param alg {string} a JWS, JWE key management or JWE content algorithm
  * @return {string} the private JWK
@@ -767,13 +911,14 @@ export func jwkGenerate(alg as string) as string {
     }
     if (lists.contains(["RSA-OAEP", "RSA-OAEP-256"], $alg) or
         lists.contains(["RS256", "RS384", "RS512", "PS256", "PS384", "PS512"], $alg)) {
-        return jwkFromPem(crypto.keypair("rsa2048").private);
+        return jwkFromPem(crypto.keypair("rsa3072").private);
     }
     match ($alg) {
         when "ES256" { return jwkFromPem(crypto.keypair("p256").private); }
         when "ES384" { return jwkFromPem(crypto.keypair("p384").private); }
         when "ES512" { return jwkFromPem(crypto.keypair("p521").private); }
         when "EdDSA" { return jwkOkp("Ed25519", crypto.keypair("ed25519").private); }
+        when "ML-DSA-44", "ML-DSA-65", "ML-DSA-87" { return jwkAkp($alg, crypto.randBytes(32)); }
         when "ECDH-ES", "ECDH-ES+A128KW", "ECDH-ES+A192KW", "ECDH-ES+A256KW" {
             return jwkOkp("X25519", crypto.keypair("x25519").private);
         }

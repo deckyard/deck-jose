@@ -57,10 +57,12 @@ the algorithm it accepts. Errors are `JoseError` (kind `"jose"`, branch on
 
 | Function | Returns | Does |
 |---|---|---|
-| `jose.jwkFromPem(pem)` | `string` | JWK of an RSA, EC, Ed25519 or X25519 PEM key, private or public |
+| `jose.jwkFromPem(pem)` | `string` | JWK of an RSA, EC, Ed25519, X25519 or ML-DSA PEM key, private or public |
 | `jose.jwkOct(secret)` | `string` | `oct` JWK of a symmetric key or password |
 | `jose.jwkOkp(crv, privateKey)` | `string` | private OKP JWK of a raw `"Ed25519"` (64 bytes) or `"X25519"` (32 bytes) key |
 | `jose.jwkOkpPublic(crv, publicKey)` | `string` | public OKP JWK of a raw 32-byte key |
+| `jose.jwkAkp(alg, seed)` | `string` | private AKP JWK of a raw ML-DSA private key (`"ML-DSA-65"`, 32 bytes) |
+| `jose.jwkAkpPublic(alg, publicKey)` | `string` | public AKP JWK of a raw ML-DSA public key |
 | `jose.jwkPublicOf(jwk)` | `string` | the JWK without its private members |
 | `jose.jwkSet(jwk, name, value)` | `string` | set a string member that is not key material (`kid`, `use`, `alg`) |
 | `jose.jwkGenerate(alg)` | `string` | a fresh private JWK for a JWS, JWE or (for `dir`) `enc` algorithm |

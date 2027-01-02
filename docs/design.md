@@ -173,6 +173,7 @@ from a copy of `src/` alone.
 | RFC 7520 6 | the nested JWT decrypted, its inner JWS verified |
 | RFC 7797 4.1, 4.2 and the cookbook's `b64` examples | verified and signed; `b64` without `crit` refused |
 | RFC 8037 A.1, A.2, A.4 to A.6 | Ed25519 key, signature and verification; X25519 agreement and the A.6 `epk` (A.3, the thumbprint, is core's: M33.13) |
+| RFC 9964 A.1 | the three ML-DSA keys from their seeds; each JWS verified |
 
 Beyond the vectors: a round trip for every `alg` and `enc` pair (96) and
 every JWS algorithm; every byte of the encrypted key, IV, ciphertext, tag
@@ -204,7 +205,7 @@ round trips with other JOSE libraries at test time.
 - ECDH-ES on NIST curves waits for core `crypto.agree` on P-256 / P-384 /
   P-521 (M33.11); RFC 7520 5.4, 5.5 and the ECDH-ES recipient of 5.13 are
   refused until then.
-- `jennifer-tiny` has no RSA, ECDSA or PEM; the suite fails there for those
+- `jennifer-tiny` has no RSA, ECDSA, ML-DSA or PEM; the suite fails there for those
   (22 tests), so the deck does not claim it. HMAC, EdDSA, AES-KW, AES-GCM-KW,
   PBES2, `dir` and ECDH-ES with raw OKP and `oct` JWKs work there.
 - `verifyJson` returns at the first signature that verifies under the
@@ -221,7 +222,7 @@ round trips with other JOSE libraries at test time.
 | `crypto.wrap` / `unwrap` `"rsa-oaep-sha1"`, `"rsa-oaep-sha256"` | RSA-OAEP, RSA-OAEP-256 |
 | `crypto.deriveKey` `"pbkdf2-sha*"` | PBES2 |
 | `crypto.agree` `"x25519"` | ECDH-ES |
-| `crypto.sign` / `verify` | RS*, PS*, ES* (`R \|\| S`), EdDSA |
+| `crypto.sign` / `verify` | RS*, PS*, ES* (`R \|\| S`), EdDSA, ML-DSA-* |
 | `crypto.jwkPublic`, `jwkToPem`, PEM functions | JWK conversion, key validation; public RSA and EC keys are built by `jwkToPem` |
 | `hash.hmac`, `hash.equal`, `hash.compute` | CBC-HS tags, HS*, Concat KDF |
 | `asn1` (`retag` for big INTEGERs) | private RSA and EC keys as DER |
@@ -233,6 +234,7 @@ Core gaps met, each worked around or refused:
 | no AES Key Wrap | RFC 3394 in `.j` over `"aes-ecb-nopad"` | `crypto.wrap("aes-kw", ...)` |
 | `crypto.agree` X25519 only | ECDH-ES on NIST curves refused | M33.11 |
 | no X448 / Ed448 | refused | X448 / Ed448 in `crypto` |
+| `crypto.jwkPublic` / `jwkToPem` read AKP keys only from 0.32.0 on | AKP JWKs built in `.j` from the raw keys | |
 | `asn1.integer` takes an `int` only | `retag` of an `OCTET STRING` | `asn1.integer` from bytes |
 | `crypto.jwkPublic` / `jwkToPem` public keys only | private JWKs built in `.j` | private JWK import and export in `crypto` |
 | no Concat KDF | in `.j` over `hash.compute` | |
